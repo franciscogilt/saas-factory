@@ -1,12 +1,15 @@
 import { Octokit } from "@octokit/rest";
 import Stripe from "stripe";
 import { randomBytes } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { config, require_ } from "./config.js";
 import { sh } from "./tools.js";
 import { saveState, type ProjectState } from "./state.js";
+import { applyMigrations, copyData, FACTORY_SQL, schemaFor, type Query } from "./incubator.js";
+
+type Log = (m: string) => void;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -76,60 +79,165 @@ async function isFactoryRepo(gh: Octokit, owner: string, repo: string) {
 }
 
 // ─────────────────────────── Supabase ───────────────────────────
+// Por defecto cada SaaS nuevo va a la INCUBADORA: un solo proyecto gratis compartido, un esquema por SaaS, sin cobros.
+// `factory graduar <slug>` lo pasa a su propio proyecto (y activa los cobros) cuando decides escalarlo.
 const SB = "https://api.supabase.com/v1";
-async function supabase(s: ProjectState, root: string, log: (m: string) => void) {
-  const t = config.supabase.token!;
-  if (!s.deploy.supabaseRef) {
-    const list: { id?: string; ref?: string; name: string; organization_id?: string; organization_slug?: string }[] = await http(SB, t, "GET", "/projects");
-    const found = list.find((p) => p.name === s.slug && [p.organization_id, p.organization_slug].includes(config.supabase.orgId));
-    if (found) {
-      log(`Supabase: reutilizando el proyecto ${s.slug}`);
-      s.deploy.supabaseRef = found.id ?? found.ref;
-      await saveState(s);
-    }
+const sbApi = (method: string, path: string, body?: unknown) => http(SB, config.supabase.token!, method, path, body);
+const sql = (ref: string): Query => async (query) => {
+  const r = await sbApi("POST", `/projects/${ref}/database/query`, { query });
+  return Array.isArray(r) ? r : [];
+};
+
+type SbProject = { id?: string; ref?: string; name: string; status?: string; organization_id?: string; organization_slug?: string };
+async function findProject(name: string, orgId: string): Promise<SbProject | undefined> {
+  const list: SbProject[] = await sbApi("GET", "/projects");
+  return list.find((p) => p.name === name && [p.organization_id, p.organization_slug].includes(orgId));
+}
+
+/** Busca (o crea) el proyecto, lo reactiva si el plan gratis lo pausó y espera a que esté listo. */
+async function ensureProject(name: string, orgId: string, log: Log): Promise<string> {
+  let ref: string | undefined;
+  const found = await findProject(name, orgId);
+  if (found) ref = found.id ?? found.ref;
+  else {
+    log(`Supabase: creando el proyecto ${name} (tarda 1-3 min)…`);
+    const p = await sbApi("POST", "/projects", { name, organization_id: orgId, region: config.supabase.region, db_pass: randomBytes(18).toString("base64url") });
+    ref = p.id ?? p.ref;
   }
-  if (!s.deploy.supabaseRef) {
-    log("Supabase: creando proyecto (tarda 1-3 min)…");
-    const p = await http(SB, t, "POST", "/projects", {
-      name: s.slug,
-      organization_id: config.supabase.orgId,
-      region: config.supabase.region,
-      db_pass: randomBytes(18).toString("base64url"),
-    });
-    s.deploy.supabaseRef = p.id ?? p.ref;
-    await saveState(s);
-  }
-  const ref = s.deploy.supabaseRef!;
-  if ((await http(SB, t, "GET", `/projects/${ref}`)).status === "INACTIVE") {
-    // El plan gratis pausa los proyectos tras una semana sin uso.
-    log("Supabase: el proyecto estaba en pausa; reactivándolo (tarda unos minutos)…");
-    await http(SB, t, "POST", `/projects/${ref}/restore`);
+  await wakeUp(ref!, log);
+  return ref!;
+}
+
+async function wakeUp(ref: string, log: Log) {
+  if ((await sbApi("GET", `/projects/${ref}`)).status === "INACTIVE") {
+    log("Supabase: el proyecto estaba en pausa (plan gratis sin uso); reactivándolo, tarda unos minutos…");
+    await sbApi("POST", `/projects/${ref}/restore`);
   }
   let healthy = false;
   for (let i = 0; i < 90 && !healthy; i++) {
-    healthy = (await http(SB, t, "GET", `/projects/${ref}`)).status === "ACTIVE_HEALTHY";
+    healthy = (await sbApi("GET", `/projects/${ref}`)).status === "ACTIVE_HEALTHY";
     if (!healthy) await sleep(10_000);
   }
   if (!healthy) throw new Error("Supabase: el proyecto no quedó activo a tiempo. Vuelve a lanzar la publicación en unos minutos.");
-  const keys: { name: string; api_key: string }[] = await http(SB, t, "GET", `/projects/${ref}/api-keys`);
-  s.deploy.supabaseUrl = `https://${ref}.supabase.co`;
-  s.deploy.anonKey = keys.find((k) => k.name === "anon")?.api_key;
-  s.deploy.serviceKey = keys.find((k) => k.name === "service_role")?.api_key;
+}
 
-  log("Supabase: aplicando migraciones…");
-  const dir = join(root, "supabase", "migrations");
-  for (const f of (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort()) {
-    await http(SB, t, "POST", `/projects/${ref}/database/query`, { query: await readFile(join(dir, f), "utf8") });
-    log(`  ✓ ${f}`);
+async function projectKeys(ref: string) {
+  const keys: { name: string; api_key: string }[] = await sbApi("GET", `/projects/${ref}/api-keys`);
+  return { url: `https://${ref}.supabase.co`, anon: keys.find((k) => k.name === "anon")?.api_key, service: keys.find((k) => k.name === "service_role")?.api_key };
+}
+
+/** La API de datos (PostgREST) solo ve los esquemas que se le exponen: se añade el del SaaS. */
+async function exposeSchema(ref: string, schema: string, log: Log) {
+  const cfg = await sbApi("GET", `/projects/${ref}/postgrest`);
+  const current = String(cfg.db_schema ?? "public, graphql_public").split(",").map((x) => x.trim()).filter(Boolean);
+  if (current.includes(schema)) return;
+  await sbApi("PATCH", `/projects/${ref}/postgrest`, { db_schema: [...current, schema].join(", ") });
+  log(`Supabase: esquema ${schema} expuesto en la API`);
+}
+
+/**
+ * ¿Dónde vive este SaaS? Sin depender del estado guardado (en GitHub Actions se pierde entre ejecuciones):
+ * si ya tiene su propio proyecto con su nombre (porque se graduó), ese; si no, la incubadora.
+ */
+async function locate(s: ProjectState, log: Log) {
+  if (s.deploy.schema || s.deploy.supabaseRef) return;
+  for (const org of new Set([config.incubator.graduateOrgId, config.supabase.orgId].filter(Boolean) as string[])) {
+    const own = await findProject(s.slug, org);
+    if (own) {
+      log(`Supabase: ${s.slug} ya tiene su propio proyecto (graduado)`);
+      s.deploy.supabaseRef = own.id ?? own.ref;
+      return;
+    }
   }
+  if (config.incubator.enabled) s.deploy.schema = schemaFor(s.slug);
+}
+
+async function supabase(s: ProjectState, root: string, log: Log) {
+  await locate(s, log);
+  let ref: string;
+  if (s.deploy.schema) {
+    s.deploy.schema ??= schemaFor(s.slug);
+    log(`Supabase: incubadora «${config.incubator.name}» (gratis, compartida) · esquema ${s.deploy.schema}`);
+    ref = await ensureProject(config.incubator.name, config.supabase.orgId!, log);
+  } else {
+    ref = s.deploy.supabaseRef ?? (await ensureProject(s.slug, config.supabase.orgId!, log));
+    await wakeUp(ref, log);
+  }
+  s.deploy.supabaseRef = ref;
+  await saveState(s);
+  const k = await projectKeys(ref);
+  s.deploy.supabaseUrl = k.url;
+  s.deploy.anonKey = k.anon;
+  s.deploy.serviceKey = k.service;
+
+  log("Supabase: aplicando migraciones pendientes…");
+  const schema = s.deploy.schema ?? "public";
+  await applyMigrations(sql(ref), join(root, "supabase", "migrations"), schema, log);
+  if (schema !== "public") await exposeSchema(ref, schema, log);
   await saveState(s);
 }
 
 async function supabaseAuthUrls(s: ProjectState) {
-  await http(SB, config.supabase.token!, "PATCH", `/projects/${s.deploy.supabaseRef}/config/auth`, {
-    site_url: s.deploy.url,
-    uri_allow_list: `${s.deploy.url}/**,http://localhost:3000/**`,
+  const path = `/projects/${s.deploy.supabaseRef}/config/auth`;
+  if (!s.deploy.schema) return void (await sbApi("PATCH", path, { site_url: s.deploy.url, uri_allow_list: `${s.deploy.url}/**,http://localhost:3000/**` }));
+  // Incubadora: varios SaaS comparten el inicio de sesión; se añade este a la lista sin quitar los demás.
+  const cur = await sbApi("GET", path);
+  const list = new Set(String(cur.uri_allow_list ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+  list.add(`${s.deploy.url}/**`);
+  list.add("http://localhost:3000/**");
+  const site = !cur.site_url || /localhost/.test(cur.site_url) ? s.deploy.url : cur.site_url;
+  await sbApi("PATCH", path, { site_url: site, uri_allow_list: [...list].join(",") });
+}
+
+/** Pasa un SaaS de la incubadora a su propio proyecto de Supabase, con sus datos y usuarios, y lo republica con cobros. */
+export async function graduate(s: ProjectState, root: string, log: Log) {
+  require_([["SUPABASE_ACCESS_TOKEN", config.supabase.token], ["SUPABASE_ORG_ID", config.supabase.orgId]]);
+  await locate(s, log);
+  if (!s.deploy.schema) throw new Error(`${s.slug} no está en la incubadora: ya tiene su propio proyecto.`);
+  const schema = s.deploy.schema;
+  const inc = await findProject(config.incubator.name, config.supabase.orgId!);
+  if (!inc) throw new Error(`No existe la incubadora «${config.incubator.name}»: publica ${s.slug} primero.`);
+  const from = (inc.id ?? inc.ref)!;
+  if (!(await sql(from)(`select 1 from factory.migrations where schema_name = '${schema}' limit 1`).catch(() => [])).length)
+    throw new Error(`${s.slug} no está publicado en la incubadora: publícalo primero.`);
+  const org = config.incubator.graduateOrgId ?? config.supabase.orgId!;
+  log(`Graduación: ${s.slug} sale de la incubadora a su propio proyecto${config.incubator.graduateOrgId ? " (organización de pago)" : ""}`);
+  await wakeUp(from, log);
+  const ref = await ensureProject(s.slug, org, log);
+  await applyMigrations(sql(ref), join(root, "supabase", "migrations"), "public", log);
+  const k = await projectKeys(ref);
+  await copyData({
+    src: sql(from), dst: sql(ref), schema, log,
+    createUsers: async (users) => {
+      for (const u of users) {
+        const r = await fetch(`${k.url}/auth/v1/admin/users`, {
+          method: "POST",
+          headers: { apikey: k.service!, Authorization: `Bearer ${k.service}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ id: u.id, email: u.email, email_confirm: true }),
+        });
+        if (!r.ok && r.status !== 422) throw new Error(`Graduación: no se pudo crear el usuario ${u.email} (${r.status}): ${(await r.text()).slice(0, 200)}`);
+      }
+    },
   });
+  s.deploy.supabaseRef = ref;
+  s.deploy.schema = undefined;
+  s.deploy.prices = undefined;
+  await saveState(s);
+  log(`Graduación: datos copiados. Los de la incubadora (esquema ${schema}) se conservan por si hay que volver atrás.`);
+}
+
+/** Mantiene despierta la incubadora: el plan gratis pausa los proyectos tras una semana sin actividad. */
+export async function keepAlive(log: Log) {
+  require_([["SUPABASE_ACCESS_TOKEN", config.supabase.token], ["SUPABASE_ORG_ID", config.supabase.orgId]]);
+  const p = await findProject(config.incubator.name, config.supabase.orgId!);
+  if (!p) return log(`No hay incubadora «${config.incubator.name}» todavía: nada que mantener.`);
+  const ref = (p.id ?? p.ref)!;
+  await wakeUp(ref, log);
+  const q = sql(ref);
+  await q(FACTORY_SQL);
+  await q(`insert into factory.heartbeat (id, at) values (1, now()) on conflict (id) do update set at = excluded.at`);
+  const schemas = (await q(`select distinct schema_name from factory.migrations order by 1`)).map((r) => r.schema_name);
+  log(`💓 Incubadora activa (${schemas.length} SaaS: ${schemas.join(", ") || "ninguno"})`);
 }
 
 // ─────────────────────────── Stripe ───────────────────────────
@@ -197,6 +305,7 @@ function envVars(s: ProjectState) {
     STRIPE_SECRET_KEY: config.stripe.key,
     STRIPE_WEBHOOK_SECRET: d.webhookSecret,
     NEXT_PUBLIC_APP_URL: d.url,
+    NEXT_PUBLIC_SUPABASE_SCHEMA: d.schema ?? "public",
   };
   for (const [plan, price] of Object.entries(d.prices ?? {})) vars[`STRIPE_PRICE_${plan.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`] = price;
   return Object.entries(vars)
@@ -259,13 +368,15 @@ export async function deployAll(s: ProjectState, root: string, log: (m: string) 
     ["VERCEL_TOKEN", config.vercel.token],
     ["SUPABASE_ACCESS_TOKEN", config.supabase.token], ["SUPABASE_ORG_ID", config.supabase.orgId],
   ]);
-  const payments = !!config.stripe.key;
-  if (!payments) {
-    log("Stripe: sin configurar → se publica sin cobros (los planes de pago dirán «Próximamente»).");
-    s.deploy.prices = undefined;
-  }
   await github(s, root, log);
   await supabase(s, root, log);
+  // En la incubadora no se cobra (Vercel gratis no admite uso comercial): los cobros llegan al graduarse.
+  const payments = !!config.stripe.key && !s.deploy.schema;
+  if (!payments) {
+    log(s.deploy.schema ? "Stripe: en la incubadora no se cobra; los planes de pago dirán «Próximamente» hasta graduarlo."
+      : "Stripe: sin configurar → se publica sin cobros (los planes de pago dirán «Próximamente»).");
+    s.deploy.prices = undefined;
+  }
   let hook: string | undefined;
   if (payments) {
     await stripePrices(s, log);
@@ -284,7 +395,7 @@ async function seedDemo(s: ProjectState, root: string, log: (m: string) => void)
   const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
   if (!pkg.scripts?.["seed:demo"]) return log("Demo: este SaaS no tiene datos de demostración (seed:demo).");
   log("Demo: creando los datos de demostración…");
-  const env = { NEXT_PUBLIC_SUPABASE_URL: s.deploy.supabaseUrl!, SUPABASE_SERVICE_ROLE_KEY: s.deploy.serviceKey! };
+  const env = { NEXT_PUBLIC_SUPABASE_URL: s.deploy.supabaseUrl!, SUPABASE_SERVICE_ROLE_KEY: s.deploy.serviceKey!, NEXT_PUBLIC_SUPABASE_SCHEMA: s.deploy.schema ?? "public" };
   for (const c of [existsSync(join(root, "node_modules")) ? "true" : "npm install --no-audit --no-fund", "npm run -s seed:demo"]) {
     const r = await sh(c, root, 15 * 60_000, env);
     if (r.code !== 0) throw new Error(`Demo: falló «${c}»: ${r.out.replaceAll(env.SUPABASE_SERVICE_ROLE_KEY, "***").slice(-1500)}`);

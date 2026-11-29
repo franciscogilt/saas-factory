@@ -6,7 +6,8 @@ Este repositorio es la fábrica de SaaS de Francisco. Contiene:
 - `src/generic.ts`, `src/stacks.ts`, `stacks/` — modo **cualquier stack**: `factory new "idea" --stack "angular + springboot + postgresql"` y `factory improve <carpeta> "tarea"` (rama aparte). Paquetes: fastapi, django, dotnet, springboot, express, nestjs, go, laravel, angular, react, nextjs, flutter, postgresql, docker-compose, aws, nextjs-supabase. El usuario trabaja con fastapi, django, dotnet, springboot, angular, react, nextjs, express, postgresql, aws y docker-compose; no quiere Vue ni MySQL.
 - `template/` — plantilla base de cada SaaS: Next.js 15 + Supabase + Stripe + Tailwind v4. Lee `template/CONVENTIONS.md` antes de tocarla.
 - `generated/<slug>/` — SaaS ya construidos y probados, listos para `factory deploy`. Ver `generated/README.md`.
-- `tools/supabase-mock.mjs` — Supabase simulado (Auth + PostgREST) sobre Postgres embebido con RLS real, para probar sin cuenta.
+- `tools/supabase-mock.mjs` — Supabase simulado (Auth + PostgREST) sobre Postgres embebido con RLS real, para probar sin cuenta. Acepta `carpeta=esquema` para simular la incubadora.
+- **Incubadora** (`src/incubator.ts`, `tools/schema-sql.mjs`): por defecto cada SaaS publicado vive gratis en un esquema propio de un proyecto Supabase compartido, sin cobros, hasta `factory graduar <slug>`. El usuario quiere que cada SaaS le cueste 0 US$ hasta que decida escalarlo.
 
 El usuario escribe en español (República Dominicana). Responde en español, breve: suele leer desde el móvil.
 

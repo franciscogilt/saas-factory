@@ -34,6 +34,8 @@ export interface ProjectState {
     supabaseRef?: string; supabaseUrl?: string; anonKey?: string; serviceKey?: string;
     prices?: Record<string, string>;
     vercelProjectId?: string; url?: string; webhookSecret?: string;
+    /** En la incubadora: esquema de Postgres del SaaS dentro del proyecto compartido. Sin valor = proyecto propio. */
+    schema?: string;
   };
   smoke?: { path: string; status: number; ok: boolean }[];
   error?: string;

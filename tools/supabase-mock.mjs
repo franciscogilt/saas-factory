@@ -1,26 +1,37 @@
 // Simulador mínimo de Supabase (Auth + PostgREST) sobre Postgres embebido (PGlite), con RLS real.
 // Sirve para probar de punta a punta un SaaS generado sin cuenta de Supabase.
 // Uso: node tools/supabase-mock.mjs <carpeta de migraciones> [puerto=54321]
+// Modo incubadora (varios SaaS, cada uno en su esquema): node tools/supabase-mock.mjs a/migrations=menufacil b/migrations=citafacil 54321
+//   Las peticiones eligen esquema con las cabeceras Accept-Profile / Content-Profile, como PostgREST.
 // Requiere: npm i -D @electric-sql/pglite
 import { PGlite } from "@electric-sql/pglite";
+import { schemaSetupSQL, toSchema } from "./schema-sql.mjs";
 import { createServer } from "node:http";
 import crypto from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 
-const MIG = process.argv[2];
-const PORT = Number(process.argv[3] ?? 54321);
+const ARGS = process.argv.slice(2);
+const PORT = Number(ARGS.find((a) => /^\d+$/.test(a)) ?? 54321);
+const SOURCES = ARGS.filter((a) => !/^\d+$/.test(a)).map((a) => { const [dir, schema] = a.split("="); return { dir, schema: schema || "public" }; });
+const SCHEMAS = new Set(SOURCES.map((x) => x.schema));
 const db = new PGlite();
 await db.exec(`
   create schema auth;
   create table auth.users (id uuid primary key, email text);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-  create role anon; create role authenticated;
+  create role anon; create role authenticated; create role service_role;
   grant usage on schema public to anon, authenticated;
   grant usage on schema auth to anon, authenticated;
   grant execute on function auth.uid() to anon, authenticated;
 `);
-for (const f of readdirSync(MIG).filter((f) => f.endsWith(".sql")).sort()) await db.exec(readFileSync(`${MIG}/${f}`, "utf8"));
-await db.exec(`grant select, insert, update, delete on all tables in schema public to anon, authenticated;`);
+for (const { dir, schema } of SOURCES) {
+  if (schema !== "public") await db.exec(schemaSetupSQL(schema));
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
+    const sql = readFileSync(`${dir}/${f}`, "utf8");
+    await db.exec(schema === "public" ? sql : toSchema(sql, schema));
+  }
+  await db.exec(`grant select, insert, update, delete on all tables in schema ${schema} to anon, authenticated;`);
+}
 await db.exec(`insert into auth.users values ('11111111-1111-1111-1111-111111111111', 'dueno@barberia.com')`);
 
 const ident = (s) => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error("bad ident " + s); return `"${s}"`; };
@@ -73,6 +84,10 @@ const server = createServer(async (req, res) => {
   for await (const c of req) body += c;
   const json = body ? JSON.parse(body) : undefined;
   const sub = subFromAuth(req.headers);
+  // Esquema de la petición (supabase-js con db.schema manda estas cabeceras); por defecto, public.
+  const profile = (["GET", "HEAD"].includes(req.method) ? req.headers["accept-profile"] : req.headers["content-profile"]) ?? "public";
+  if (url.pathname.startsWith("/rest/") && !SCHEMAS.has(profile)) return send(406, { code: "PGRST106", message: `El esquema ${profile} no está expuesto` });
+  const S = ident(profile);
   try {
     if (url.pathname === "/auth/v1/user") {
       if (!sub) return send(401, { code: 401, error_code: "bad_jwt", msg: "invalid JWT" });
@@ -90,15 +105,16 @@ const server = createServer(async (req, res) => {
     if (rpc) {
       const fn = ident(rpc[1]);
       const keys = Object.keys(json ?? {});
-      const meta = await db.query(`select proretset from pg_proc where proname = $1`, [rpc[1]]);
-      const call = `public.${fn}(${keys.map((k, i) => `${ident(k)} := $${i + 1}`).join(", ")})`;
+      const meta = await db.query(`select proretset from pg_proc where proname = $1 and pronamespace = $2::regnamespace`, [rpc[1], profile]);
+      if (!meta.rows.length) return send(404, { code: "PGRST202", message: `No existe la función ${profile}.${rpc[1]}` });
+      const call = `${S}.${fn}(${keys.map((k, i) => `${ident(k)} := $${i + 1}`).join(", ")})`;
       const r = await asRole(sub, (tx) => tx.query(meta.rows[0].proretset ? `select * from ${call}` : `select ${call} as r`, keys.map((k) => json[k])));
       return send(200, meta.rows[0].proretset ? r.rows : r.rows[0].r);
     }
 
     const tbl = url.pathname.match(/^\/rest\/v1\/([a-z_]+)$/);
     if (!tbl) return send(404, { message: "not found" });
-    const t = `public.${ident(tbl[1])}`;
+    const t = `${S}.${ident(tbl[1])}`;
     const prefer = req.headers.prefer ?? "";
     const args = [];
     const w = where(url.searchParams, args);

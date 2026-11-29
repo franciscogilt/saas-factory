@@ -7,7 +7,7 @@ import { Budget } from "./llm.js";
 import { ideate, type Idea } from "./agents.js";
 import { buildSaaS, resume } from "./pipeline.js";
 import { loadState } from "./state.js";
-import { deployAll } from "./deploy.js";
+import { deployAll, graduate, keepAlive } from "./deploy.js";
 import { logger, projectDir, saveState } from "./state.js";
 import { smokeTest } from "./smoke.js";
 import { startDashboard } from "./dashboard.js";
@@ -129,6 +129,26 @@ program
   });
 
 program
+  .command("graduar")
+  .description("Saca un SaaS de la incubadora gratis a su propio proyecto de Supabase, con sus datos, y activa los cobros")
+  .argument("<slug>")
+  .action(async (slug) => {
+    const s = await loadState(slug);
+    if (!s) throw new Error("No existe ese proyecto");
+    const log = logger(slug);
+    await graduate(s, projectDir(slug), log);
+    await deployAll(s, projectDir(slug), log);
+    s.stage = (await smokeTest(s, log)) ? "done" : "verify";
+    await saveState(s);
+    log("🎓 Graduado. Desde ahora este SaaS tiene su propia base de datos (Supabase Pro: no se pausa) y cobros si hay STRIPE_SECRET_KEY.");
+  });
+
+program
+  .command("keepalive")
+  .description("Mantiene despierta la incubadora (el plan gratis de Supabase la pausa tras una semana sin uso)")
+  .action(async () => { await keepAlive(console.log); });
+
+program
   .command("status")
   .description("Estado de todos los SaaS de la fábrica")
   .action(async () => {
@@ -142,6 +162,7 @@ program
         tareas: `${s.doneTasks.length}/${s.tasks?.length ?? "?"}`,
         tokens: `${(s.tokensUsed / 1e6).toFixed(2)}M`,
         url: s.deploy?.url ?? "",
+        donde: s.deploy?.schema ? `incubadora (${s.deploy.schema})` : s.deploy?.supabaseRef ? "proyecto propio" : "",
       });
     }
     console.table(rows);
@@ -159,7 +180,8 @@ program
       if (!s) continue;
       if (s.stage === "done") live++;
       const st = s.error ? `❌ ${s.stage}: ${s.error.slice(0, 80)}` : s.stage === "done" ? "✅ en vivo" : `⏳ ${s.stage}`;
-      lines.push(`| **${s.prd?.name ?? (s as any).brief?.name ?? s.slug}**<br>${s.prd?.tagline ?? ""} | ${st} | ${s.deploy?.url ?? "—"} | ${(s.tokensUsed / 1e6).toFixed(2)}M |`);
+      const where = s.deploy?.schema ? " · 🐣 incubadora (0 US$)" : s.deploy?.supabaseRef ? " · 🎓 proyecto propio" : "";
+      lines.push(`| **${s.prd?.name ?? (s as any).brief?.name ?? s.slug}**<br>${s.prd?.tagline ?? ""} | ${st}${where} | ${s.deploy?.url ?? "—"} | ${(s.tokensUsed / 1e6).toFixed(2)}M |`);
     }
     lines.push("", `**${live}** SaaS nuevos en vivo. Los kits de lanzamiento (docs/LAUNCH.md) están en cada repositorio.`);
     console.log(lines.join("\n"));

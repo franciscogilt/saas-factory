@@ -39,6 +39,13 @@ export const config = {
     region: env("SUPABASE_REGION", "us-east-1")!,
   },
   stripe: { key: env("STRIPE_SECRET_KEY") },
+  // Incubadora: los SaaS nuevos comparten un proyecto gratis de Supabase (un esquema cada uno) hasta graduarse.
+  incubator: {
+    enabled: env("FACTORY_INCUBATOR", "true") !== "false",
+    name: env("INCUBATOR_NAME", "saas-incubadora")!,
+    // Organización (de pago) para los SaaS graduados; si no se indica, la misma SUPABASE_ORG_ID.
+    graduateOrgId: env("SUPABASE_PRO_ORG_ID") || undefined,
+  },
 };
 
 export function require_(keys: [string, string | undefined][]) {

@@ -5,6 +5,10 @@ const BASE = process.env.BASE_URL ?? "http://localhost:3200";
 const API = process.env.SUPABASE_URL ?? "http://localhost:54321";
 const OUT = process.env.SHOTS_DIR ?? "./screenshots";
 mkdirSync(OUT, { recursive: true });
+// En la incubadora el SaaS vive en su propio esquema: las llamadas directas a la API lo indican como supabase-js.
+const SCHEMA = process.env.NEXT_PUBLIC_SUPABASE_SCHEMA || "public";
+const api = (path, init = {}) => fetch(API + path, { ...init, headers: { "Accept-Profile": SCHEMA, "Content-Profile": SCHEMA, ...(init.headers ?? {}) } });
+
 let pass = 0, fail = 0;
 const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? "✓" : "✗"} ${m}`); };
 
@@ -157,10 +161,10 @@ await o.waitForSelector("text=Abierto: recibiendo pedidos");
 await o.screenshot({ path: `${OUT}/7-panel.png`, fullPage: true });
 
 // ── Límite del plan gratis (25 productos)
-const restaurant = (await (await fetch(`${API}/rest/v1/restaurants?select=*&slug=eq.pica-pollo-dona-ana`)).json())[0];
-const cat = (await (await fetch(`${API}/rest/v1/categories?select=*&restaurant_id=eq.${restaurant.id}&name=eq.Platos`)).json())[0];
+const restaurant = (await (await api(`/rest/v1/restaurants?select=*&slug=eq.pica-pollo-dona-ana`)).json())[0];
+const cat = (await (await api(`/rest/v1/categories?select=*&restaurant_id=eq.${restaurant.id}&name=eq.Platos`)).json())[0];
 for (let i = 1; i <= 21; i++) {
-  await fetch(`${API}/rest/v1/products`, { method: "POST", headers: { Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" },
+  await api(`/rest/v1/products`, { method: "POST", headers: { Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" },
     body: JSON.stringify({ user_id: UID, restaurant_id: restaurant.id, category_id: cat.id, name: `Extra ${i}`, price: 50 }) });
 }
 await o.goto(BASE + "/dashboard/menu");
@@ -176,8 +180,8 @@ ok(await o.waitForSelector("text=El plan Gratis permite hasta 25 productos").the
 const b = await (await browser.newContext(mobile)).newPage(); track(b);
 await b.goto(BASE + "/blog/menu-digital-con-codigo-qr-para-restaurantes");
 ok((await b.textContent("h1")).includes("código QR"), "artículo del blog publicado");
-const hack = await fetch(`${API}/rest/v1/products?id=eq.${cat.id}`, { method: "DELETE" });
-const still = await (await fetch(`${API}/rest/v1/products?select=id&restaurant_id=eq.${restaurant.id}`)).json();
+const hack = await api(`/rest/v1/products?id=eq.${cat.id}`, { method: "DELETE" });
+const still = await (await api(`/rest/v1/products?select=id&restaurant_id=eq.${restaurant.id}`)).json();
 ok(still.length === 25, "un visitante no puede borrar productos por la API");
 
 ok(errors.length === 0, `sin errores de JavaScript ${errors.join("; ")}`);

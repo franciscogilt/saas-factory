@@ -4,6 +4,7 @@
 - `app/` — rutas (App Router). Server Components por defecto; usa `"use client"` solo si hay interactividad.
 - `app/dashboard/` — área privada. El layout ya exige sesión: cualquier página nueva dentro está protegida.
 - `app/api/stripe/*` — checkout, portal de cliente y webhook. Ya funcionan: no los reescribas.
+- **Incubadora:** al publicar, cada SaaS nuevo vive en su propio esquema de Postgres dentro de un proyecto gratis de Supabase compartido (`NEXT_PUBLIC_SUPABASE_SCHEMA`). Escribe las migraciones con `public.` como siempre: la fábrica las reescribe al esquema. En el código usa siempre los clientes de `lib/supabase/*` (ya llevan el esquema) y nunca escribas `public.` en consultas de la app. Las cuentas de usuario se comparten entre los SaaS de la incubadora; los datos, no.
 - Stripe es opcional al publicar: si un plan de pago no tiene `priceId` (no hay `STRIPE_SECRET_KEY`), `/pricing` lo enseña con un botón «Próximamente» desactivado. Cualquier botón nuevo de compra debe respetar esa misma condición.
 - `lib/product.ts` — nombre, copy de la landing, funcionalidades y planes. Fuente única de verdad del producto.
 - `lib/supabase/server.ts` → `createClient()` para Server Components, Server Actions y Route Handlers.

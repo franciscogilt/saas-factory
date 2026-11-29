@@ -8,6 +8,8 @@
 #
 # Modo «publicar»: sube un SaaS ya construido de generated/<slug> (p. ej. menufacil) sin usar Claude.
 # Se puede repetir: reutiliza el repositorio, la base de datos y el proyecto de Vercel ya creados.
+# Cada SaaS nuevo va a la INCUBADORA (0 US$): un proyecto gratis de Supabase compartido, sin cobros.
+# Modo «graduar»: cuando decides escalar uno, lo pasa a su propio proyecto con sus datos y activa los cobros.
 name: SaaS Factory
 
 on:
@@ -18,7 +20,7 @@ on:
       mode:
         description: "Qué hacer"
         type: choice
-        options: [lanzar, publicar, probar-sin-publicar, solo-revisar-claves]
+        options: [lanzar, publicar, graduar, probar-sin-publicar, solo-revisar-claves]
         default: lanzar
       niche:
         description: "Nicho (vacío = usa la variable FACTORY_NICHE)"
@@ -27,7 +29,7 @@ on:
         description: "Cuántos SaaS lanzar"
         default: "2"
       slug:
-        description: "Modo publicar: qué SaaS ya construido (carpeta de generated/)"
+        description: "Modos publicar/graduar: qué SaaS (carpeta de generated/ o slug)"
         default: "menufacil"
 
 concurrency: saas-factory
@@ -46,6 +48,8 @@ jobs:
       VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_ORG_ID: ${{ vars.SUPABASE_ORG_ID }}
+      SUPABASE_PRO_ORG_ID: ${{ vars.SUPABASE_PRO_ORG_ID }}
+      INCUBATOR_NAME: ${{ vars.INCUBATOR_NAME || 'saas-incubadora' }}
       STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
       MAX_TOKENS_PER_PROJECT: ${{ vars.MAX_TOKENS_PER_PROJECT || '8000000' }}
       DEMO_WHATSAPP: ${{ vars.DEMO_WHATSAPP }}
@@ -61,7 +65,7 @@ jobs:
           NICHE: ${{ inputs.niche || vars.FACTORY_NICHE }}
         run: |
           missing=""
-          if [ "$MODE" != "publicar" ]; then
+          if [ "$MODE" != "publicar" ] && [ "$MODE" != "graduar" ]; then
             if [ "$ENGINE" = "api" ]; then [ -n "$ANTHROPIC_API_KEY" ] || missing="$missing ANTHROPIC_API_KEY"
             else [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || missing="$missing CLAUDE_CODE_OAUTH_TOKEN"; fi
             [ -n "$NICHE" ] || missing="$missing FACTORY_NICHE"
@@ -84,15 +88,15 @@ jobs:
       - run: npm ci
         if: steps.cfg.outputs.ready == 'true'
       - name: Instalar Claude Code
-        if: ${{ steps.cfg.outputs.ready == 'true' && vars.FACTORY_ENGINE != 'api' && inputs.mode != 'publicar' }}
+        if: ${{ steps.cfg.outputs.ready == 'true' && vars.FACTORY_ENGINE != 'api' && inputs.mode != 'publicar' && inputs.mode != 'graduar' }}
         run: npm install -g @anthropic-ai/claude-code
 
       - name: Revisar claves
         if: steps.cfg.outputs.ready == 'true'
-        run: npm run -s factory -- doctor ${{ inputs.mode == 'probar-sin-publicar' && '--ai-only' || inputs.mode == 'publicar' && '--no-ai' || '' }}
+        run: npm run -s factory -- doctor ${{ inputs.mode == 'probar-sin-publicar' && '--ai-only' || (inputs.mode == 'publicar' || inputs.mode == 'graduar') && '--no-ai' || '' }}
 
-      - name: Publicar un SaaS ya construido
-        if: ${{ steps.cfg.outputs.ready == 'true' && inputs.mode == 'publicar' }}
+      - name: Publicar o graduar un SaaS ya construido
+        if: ${{ steps.cfg.outputs.ready == 'true' && (inputs.mode == 'publicar' || inputs.mode == 'graduar') }}
         env:
           SLUG: ${{ inputs.slug }}
         run: |
@@ -103,10 +107,14 @@ jobs:
           rsync -a --exclude node_modules --exclude .next --exclude screenshots "generated/$SLUG/" "projects/$SLUG/"
           git config --global user.email "factory@saas.local"
           git config --global user.name "SaaS Factory"
-          npm run -s factory -- deploy "$SLUG" --seed
+          if [ "$MODE" = "graduar" ]; then
+            npm run -s factory -- graduar "$SLUG"
+          else
+            npm run -s factory -- deploy "$SLUG" --seed
+          fi
 
       - name: Ejecutar la fábrica
-        if: ${{ steps.cfg.outputs.ready == 'true' && inputs.mode != 'solo-revisar-claves' && inputs.mode != 'publicar' }}
+        if: ${{ steps.cfg.outputs.ready == 'true' && inputs.mode != 'solo-revisar-claves' && inputs.mode != 'publicar' && inputs.mode != 'graduar' }}
         env:
           NICHE: ${{ inputs.niche || vars.FACTORY_NICHE }}
           COUNT: ${{ inputs.count || '2' }}

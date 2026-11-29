@@ -10,7 +10,8 @@ if (!url || !key) {
   console.error("Faltan NEXT_PUBLIC_SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY (están en Supabase → Project Settings → API).");
   process.exit(1);
 }
-const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+// En la incubadora, MenúFácil vive en su propio esquema (NEXT_PUBLIC_SUPABASE_SCHEMA).
+const db = createClient(url, key, { db: { schema: process.env.NEXT_PUBLIC_SUPABASE_SCHEMA || "public" }, auth: { persistSession: false, autoRefreshToken: false } });
 
 const SLUG = "demo-pica-pollo";
 const EMAIL = process.env.DEMO_EMAIL ?? "demo@menufacil.app";

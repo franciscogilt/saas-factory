@@ -137,12 +137,24 @@ jobs:
       - name: Uso completo en Chrome (móvil)
         env: { SHOTS_DIR: screenshots, CHROME_PATH: /usr/bin/google-chrome }
         run: npm run test:e2e
+      # Modo incubadora: el mismo SaaS en su propio esquema, en un Supabase compartido con el otro SaaS.
+      - name: Incubadora (dos SaaS en un mismo Supabase, cada uno en su esquema)
+        env: { NEXT_PUBLIC_SUPABASE_SCHEMA: "${{ matrix.saas }}", SHOTS_DIR: screenshots-incubadora, CHROME_PATH: /usr/bin/google-chrome }
+        run: |
+          pkill -f next-server || true
+          pkill -f supabase-mock || true
+          npm run build
+          nohup node ../../tools/supabase-mock.mjs ../menufacil/supabase/migrations=menufacil ../citafacil/supabase/migrations=citafacil 54321 > mock-incubadora.log 2>&1 &
+          nohup npx next start -p 3200 > next-incubadora.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:3200/ > /dev/null && curl -s http://localhost:54321/ > /dev/null && break; sleep 1; done
+          npm run test:e2e
       - if: always()
         uses: actions/upload-artifact@v7
         with:
           name: capturas-${{ matrix.saas }}
           path: |
             generated/${{ matrix.saas }}/screenshots/
+            generated/${{ matrix.saas }}/screenshots-incubadora/
             generated/${{ matrix.saas }}/*.log
           if-no-files-found: ignore
           retention-days: 14

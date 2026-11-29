@@ -82,6 +82,7 @@ npm run factory -- build "Generador de facturas para freelancers con recordatori
 # Sin publicar (solo genera y compila en ./projects)
 npm run factory -- build "..." --no-deploy
 npm run factory -- deploy <slug>                           # publicarlo después
+npm run factory -- graduar <slug>                          # sacarlo de la incubadora (ver abajo)
 
 # Operación
 npm run factory -- doctor            # comprueba que todas las claves funcionan
@@ -90,6 +91,16 @@ npm run factory -- resume <slug>     # retoma donde se quedó si algo falló
 npm run factory -- dashboard         # panel web en http://localhost:4000 con progreso y registros en vivo
 ```
 
+### Incubadora: cada SaaS cuesta 0 US$ hasta que decidas escalarlo
+
+Al publicar, cada SaaS nuevo entra en la **incubadora**: un solo proyecto gratis de Supabase (`saas-incubadora`) compartido por todos, con un esquema de Postgres por SaaS, y su web en Vercel gratis. En la incubadora no se cobra (los planes de pago dicen «Próximamente»), porque el plan gratis de Vercel no admite uso comercial.
+
+- **Aislamiento:** cada SaaS tiene sus tablas, su RLS y sus reglas en su esquema; la cuenta de usuario sí es compartida (quien se registra en uno puede entrar en los otros con el mismo correo, pero no ve sus datos).
+- **Sin pausas:** el workflow `keepalive.yml` escribe un latido cada 3 días para que Supabase gratis no pause la incubadora (y la reactiva si lo hizo).
+- **Límite:** 500 MB de base de datos entre todos los SaaS incubados (de sobra para validar ideas).
+- **Graduar:** `npm run factory -- graduar <slug>` (o el modo **graduar** en Actions) crea su propio proyecto de Supabase, copia sus datos y solo sus usuarios, lo republica apuntando allí y activa los cobros si hay `STRIPE_SECRET_KEY`. Desde ese momento paga lo suyo: Supabase Pro y Vercel Pro. Pon `SUPABASE_PRO_ORG_ID` con tu organización de pago para que la incubadora siga siendo gratis. Los datos viejos quedan en la incubadora por si hay que volver atrás.
+- `FACTORY_INCUBATOR=false` publica cada SaaS en su propio proyecto desde el principio.
+
 ### Piloto automático semanal
 
 Sube la fábrica a un repositorio de GitHub y el workflow `.github/workflows/factory.yml` lanzará nuevos SaaS cada lunes. Configura en *Settings → Secrets and variables → Actions*:
@@ -97,7 +108,7 @@ Sube la fábrica a un repositorio de GitHub y el workflow `.github/workflows/fac
 - **Secrets:** `CLAUDE_CODE_OAUTH_TOKEN` (de `claude setup-token`), `FACTORY_GITHUB_TOKEN`, `VERCEL_TOKEN`, `SUPABASE_ACCESS_TOKEN` y, opcional, `STRIPE_SECRET_KEY` (sin ella se publica sin cobros: los planes de pago dicen «Próximamente»)
 - **Variables:** `FACTORY_NICHE`, `FACTORY_GITHUB_OWNER`, `SUPABASE_ORG_ID` (y `VERCEL_TEAM_ID` si usas equipo)
 
-También puedes lanzarlo a mano desde la pestaña *Actions → SaaS Factory → Run workflow*. Elige **solo-revisar-claves** para comprobar la configuración sin gastar nada, o **probar-sin-publicar** para generar un SaaS completo usando solo tu plan de Claude (el código queda para descargar en la ejecución, sección *Artifacts*). Para subir un SaaS que ya está construido en `generated/` (por ejemplo MenúFácil) elige **publicar** y escribe su carpeta en *slug*: no usa Claude, crea los datos de demostración si el SaaS los tiene y se puede repetir sin duplicar nada (reutiliza el repositorio, la base de datos y el proyecto de Vercel). Al terminar, cada ejecución muestra un informe con los SaaS lanzados y sus enlaces. El estado y los registros de cada ejecución quedan guardados 90 días como artefacto.
+También puedes lanzarlo a mano desde la pestaña *Actions → SaaS Factory → Run workflow*. Elige **solo-revisar-claves** para comprobar la configuración sin gastar nada, o **probar-sin-publicar** para generar un SaaS completo usando solo tu plan de Claude (el código queda para descargar en la ejecución, sección *Artifacts*). Para subir un SaaS que ya está construido en `generated/` (por ejemplo MenúFácil) elige **publicar** (va a la incubadora) y escribe su carpeta en *slug*: no usa Claude, crea los datos de demostración si el SaaS los tiene y se puede repetir sin duplicar nada (reutiliza el repositorio, la base de datos y el proyecto de Vercel). Al terminar, cada ejecución muestra un informe con los SaaS lanzados y sus enlaces. Cuando decidas escalar uno, elige **graduar** con su slug. El estado y los registros de cada ejecución quedan guardados 90 días como artefacto.
 
 Cada proyecto vive en `projects/<slug>/` con su estado en `.factory/state.json` y el registro completo en `.factory/log.txt`. Si se corta la luz o falla una API, `resume` continúa desde la última etapa guardada, sin repetir trabajo ni gastar tokens de más.
 

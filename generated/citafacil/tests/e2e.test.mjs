@@ -1,5 +1,8 @@
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
+// En la incubadora el SaaS vive en su propio esquema: las llamadas directas a la API lo indican como supabase-js.
+const SCHEMA = process.env.NEXT_PUBLIC_SUPABASE_SCHEMA || "public";
+const api = (path, init = {}) => fetch((process.env.SUPABASE_URL ?? "http://localhost:54321") + path, { ...init, headers: { "Accept-Profile": SCHEMA, "Content-Profile": SCHEMA, ...(init.headers ?? {}) } });
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3200";
 const OUT = process.env.SHOTS_DIR ?? "./screenshots";
@@ -129,7 +132,7 @@ await o.waitForLoadState("networkidle");
 ok((await o.textContent("body")).includes("Cancelada"), "el dueño cancela una cita");
 
 // Privacidad: un visitante no puede leer citas por la API
-const leak = await fetch("http://localhost:54321/rest/v1/appointments?select=*").then((r) => r.json());
+const leak = await api("/rest/v1/appointments?select=*").then((r) => r.json());
 ok(Array.isArray(leak) && leak.length === 0, "la API no expone citas a visitantes");
 
 const desk = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "es-DO", timezoneId: "America/Santo_Domingo" });
