@@ -94,6 +94,14 @@ async function findProject(name: string, orgId: string): Promise<SbProject | und
   return list.find((p) => p.name === name && [p.organization_id, p.organization_slug].includes(orgId));
 }
 
+/** SUPABASE_ORG_ID puede ser el slug (lo que se ve en la URL del panel) o el id antiguo: se resuelve al slug. */
+async function orgSlug(orgId: string): Promise<string> {
+  const orgs: { id: string; slug?: string }[] = await sbApi("GET", "/organizations");
+  const o = orgs.find((x) => x.slug === orgId || x.id === orgId);
+  if (!o) throw new Error(`SUPABASE_ORG_ID (${orgId}) no coincide con ninguna de tus organizaciones de Supabase`);
+  return o.slug ?? o.id;
+}
+
 /** Busca (o crea) el proyecto, lo reactiva si el plan gratis lo pausó y espera a que esté listo. */
 async function ensureProject(name: string, orgId: string, log: Log): Promise<string> {
   let ref: string | undefined;
@@ -101,7 +109,11 @@ async function ensureProject(name: string, orgId: string, log: Log): Promise<str
   if (found) ref = found.id ?? found.ref;
   else {
     log(`Supabase: creando el proyecto ${name} (tarda 1-3 min)…`);
-    const p = await sbApi("POST", "/projects", { name, organization_id: orgId, region: config.supabase.region, db_pass: randomBytes(18).toString("base64url") });
+    // La API actual pide organization_slug (organization_id y region están obsoletos).
+    const p = await sbApi("POST", "/projects", {
+      name, organization_slug: await orgSlug(orgId), db_pass: randomBytes(18).toString("base64url"),
+      region_selection: { type: "specific", code: config.supabase.region },
+    });
     ref = p.id ?? p.ref;
   }
   await wakeUp(ref!, log);
@@ -121,9 +133,14 @@ async function wakeUp(ref: string, log: Log) {
   if (!healthy) throw new Error("Supabase: el proyecto no quedó activo a tiempo. Vuelve a lanzar la publicación en unos minutos.");
 }
 
+/** Claves del proyecto: las clásicas (anon / service_role) o, en proyectos nuevos sin ellas, publishable / secret. */
 async function projectKeys(ref: string) {
-  const keys: { name: string; api_key: string }[] = await sbApi("GET", `/projects/${ref}/api-keys`);
-  return { url: `https://${ref}.supabase.co`, anon: keys.find((k) => k.name === "anon")?.api_key, service: keys.find((k) => k.name === "service_role")?.api_key };
+  const keys: { name: string; type?: string | null; api_key?: string | null }[] = await sbApi("GET", `/projects/${ref}/api-keys?reveal=true`);
+  const pick = (legacy: string, type: string) =>
+    keys.find((k) => k.name === legacy && k.api_key)?.api_key ?? keys.find((k) => k.type === type && k.api_key)?.api_key ?? undefined;
+  const anon = pick("anon", "publishable"), service = pick("service_role", "secret");
+  if (!anon || !service) throw new Error(`Supabase: no encuentro las claves del proyecto ${ref} (anon/publishable y service_role/secret)`);
+  return { url: `https://${ref}.supabase.co`, anon, service };
 }
 
 /** La API de datos (PostgREST) solo ve los esquemas que se le exponen: se añade el del SaaS. */
