@@ -29,5 +29,5 @@ export type Plan = { id: string; name: string; priceUsd: number; features: strin
 
 export const plans: Plan[] = [
   { id: "free", name: "Gratis", priceUsd: 0, features: ["Hasta 30 reservas al mes","Enlace de reservas","Recordatorios por WhatsApp"], priceId: undefined },
-  { id: "pro", name: "Pro", priceUsd: 12, features: ["Reservas ilimitadas","Sin la marca CitaFácil en tu página","Soporte prioritario por WhatsApp"], priceId: process.env.STRIPE_PRICE_PRO },
+  { id: "pro", name: "Pro", priceUsd: 12, features: ["Reservas ilimitadas","Sin la marca CitaFácil en tu página","Soporte prioritario por WhatsApp"], priceId: process.env.PRICE_PRO ?? process.env.STRIPE_PRICE_PRO },
 ];

@@ -28,7 +28,7 @@ export default async function PricingPage() {
                   // Publicado sin Stripe: el plan se enseña, pero aún no se puede contratar.
                   <Button className="w-full" variant="secondary" disabled>Próximamente</Button>
                 ) : (
-                  <form action="/api/stripe/checkout" method="post">
+                  <form action="/api/billing/checkout" method="post">
                     <input type="hidden" name="plan" value={p.id} />
                     <Button className="w-full">Elegir {p.name}</Button>
                   </form>

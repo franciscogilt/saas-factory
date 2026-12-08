@@ -4,7 +4,8 @@
 #              FACTORY_GITHUB_TOKEN, VERCEL_TOKEN, SUPABASE_ACCESS_TOKEN, STRIPE_SECRET_KEY
 #   (Opcional: ANTHROPIC_API_KEY + variable FACTORY_ENGINE=api si prefieres pagar por tokens.)
 #   Variables: FACTORY_NICHE, FACTORY_GITHUB_OWNER, SUPABASE_ORG_ID (y VERCEL_TEAM_ID si usas equipo)
-#   STRIPE_SECRET_KEY es opcional: sin ella se publica sin cobros (planes de pago «Próximamente»).
+#   Cobros (opcional): PADDLE_API_KEY (acepta vendedores de República Dominicana) o STRIPE_SECRET_KEY.
+#   Sin ninguna se publica sin cobros (planes de pago «Próximamente»).
 #
 # Modo «publicar»: sube un SaaS ya construido de generated/<slug> (p. ej. menufacil) sin usar Claude.
 # Se puede repetir: reutiliza el repositorio, la base de datos y el proyecto de Vercel ya creados.
@@ -51,6 +52,7 @@ jobs:
       SUPABASE_PRO_ORG_ID: ${{ vars.SUPABASE_PRO_ORG_ID }}
       INCUBATOR_NAME: ${{ vars.INCUBATOR_NAME || 'saas-incubadora' }}
       STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+      PADDLE_API_KEY: ${{ secrets.PADDLE_API_KEY }}
       MAX_TOKENS_PER_PROJECT: ${{ vars.MAX_TOKENS_PER_PROJECT || '8000000' }}
       DEMO_WHATSAPP: ${{ vars.DEMO_WHATSAPP }}
       MODE: ${{ inputs.mode || 'lanzar' }}

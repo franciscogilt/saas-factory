@@ -34,6 +34,10 @@ for (const { dir, schema } of SOURCES) {
 }
 await db.exec(`insert into auth.users values ('11111111-1111-1111-1111-111111111111', 'dueno@barberia.com')`);
 
+async function pkOf(tx, table) {
+  const r = await tx.query(`select a.attname from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey) where i.indrelid = $1::regclass and i.indisprimary`, [table.replaceAll('"', "")]);
+  return r.rows.length === 1 ? r.rows[0].attname : null;
+}
 const ident = (s) => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error("bad ident " + s); return `"${s}"`; };
 const OPS = { eq: "=", neq: "<>", gt: ">", gte: ">=", lt: "<", lte: "<=" };
 
@@ -138,7 +142,8 @@ const server = createServer(async (req, res) => {
           const cols = Object.keys(row);
           const vals = cols.map((c) => (Array.isArray(row[c]) ? `{${row[c].join(",")}}` : row[c]));
           let sql = `insert into ${t} (${cols.map(ident).join(",")}) values (${cols.map((_, i) => `$${i + 1}`).join(",")})`;
-          const oc = url.searchParams.get("on_conflict");
+          // Como PostgREST: upsert sin on_conflict usa la clave primaria.
+          const oc = url.searchParams.get("on_conflict") ?? (prefer.includes("merge-duplicates") ? await pkOf(tx, t) : null);
           if (oc && prefer.includes("merge-duplicates"))
             sql += ` on conflict (${ident(oc)}) do update set ${cols.filter((c) => c !== oc).map((c) => `${ident(c)} = excluded.${ident(c)}`).join(", ")}`;
           out.push(...(await tx.query(sql + " returning *", vals)).rows);

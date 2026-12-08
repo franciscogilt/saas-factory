@@ -31,3 +31,8 @@ create table if not exists public.subscriptions (
 );
 alter table public.subscriptions enable row level security;
 create policy "subscriptions: ver la propia" on public.subscriptions for select using (auth.uid() = user_id);
+
+-- Cobros con Paddle (o Stripe): proveedor e ids genéricos del cliente y la suscripción.
+alter table public.subscriptions add column if not exists provider text not null default 'stripe';
+alter table public.subscriptions add column if not exists customer_id text unique;
+alter table public.subscriptions add column if not exists subscription_id text unique;

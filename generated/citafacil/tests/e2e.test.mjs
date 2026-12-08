@@ -82,7 +82,8 @@ await p.waitForURL(/service=/);
 const days = p.locator('a[href*="day="]');
 ok((await days.count()) > 10, `muestra ${await days.count()} días disponibles (sin domingos)`);
 ok(!(await p.textContent("body")).match(/\bdom\b/i), "no ofrece domingos (cerrado)");
-await days.first().click();
+// El segundo día abierto: el primero puede ser hoy, y de noche ya no quedan horas (fallaba según la hora del CI).
+await days.nth(1).click();
 await p.waitForURL(/day=/);
 const slots = p.locator('a[href*="time="]');
 const nSlots = await slots.count();

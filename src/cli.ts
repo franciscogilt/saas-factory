@@ -140,7 +140,7 @@ program
     await deployAll(s, projectDir(slug), log);
     s.stage = (await smokeTest(s, log)) ? "done" : "verify";
     await saveState(s);
-    log("🎓 Graduado. Desde ahora este SaaS tiene su propia base de datos (Supabase Pro: no se pausa) y cobros si hay STRIPE_SECRET_KEY.");
+    log("🎓 Graduado. Desde ahora este SaaS tiene su propia base de datos (Supabase Pro: no se pausa) y cobros si hay PADDLE_API_KEY (o STRIPE_SECRET_KEY).");
   });
 
 program

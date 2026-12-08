@@ -6,6 +6,9 @@ export type Subscription = {
   status: string;
   plan_id: string;
   stripe_customer_id: string | null;
+  provider: string | null;
+  customer_id: string | null;
+  subscription_id: string | null;
   current_period_end: string | null;
 };
 
@@ -13,7 +16,7 @@ export async function getSubscription(userId: string): Promise<Subscription | nu
   const supabase = await createClient();
   const { data } = await supabase
     .from("subscriptions")
-    .select("status, plan_id, stripe_customer_id, current_period_end")
+    .select("status, plan_id, stripe_customer_id, provider, customer_id, subscription_id, current_period_end")
     .eq("user_id", userId)
     .maybeSingle();
   return data;

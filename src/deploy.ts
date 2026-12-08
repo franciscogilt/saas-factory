@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { config, require_ } from "./config.js";
 import { sh } from "./tools.js";
 import { saveState, type ProjectState } from "./state.js";
+import { paddleClientToken, paddlePrices, paddleWebhook } from "./paddle.js";
 import { applyMigrations, copyData, FACTORY_SQL, schemaFor, type Query } from "./incubator.js";
 
 type Log = (m: string) => void;
@@ -319,12 +320,17 @@ function envVars(s: ProjectState) {
     NEXT_PUBLIC_SUPABASE_URL: d.supabaseUrl,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: d.anonKey,
     SUPABASE_SERVICE_ROLE_KEY: d.serviceKey,
-    STRIPE_SECRET_KEY: config.stripe.key,
-    STRIPE_WEBHOOK_SECRET: d.webhookSecret,
+    ...(d.paymentProvider === "paddle"
+      ? { PADDLE_API_KEY: config.paddle.key, PADDLE_WEBHOOK_SECRET: d.webhookSecret, NEXT_PUBLIC_PADDLE_CLIENT_TOKEN: d.paddleClientToken }
+      : d.paymentProvider === "stripe" ? { STRIPE_SECRET_KEY: config.stripe.key, STRIPE_WEBHOOK_SECRET: d.webhookSecret } : {}),
     NEXT_PUBLIC_APP_URL: d.url,
     NEXT_PUBLIC_SUPABASE_SCHEMA: d.schema ?? "public",
   };
-  for (const [plan, price] of Object.entries(d.prices ?? {})) vars[`STRIPE_PRICE_${plan.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`] = price;
+  for (const [plan, price] of Object.entries(d.prices ?? {})) {
+    const k = plan.toUpperCase().replace(/[^A-Z0-9]/g, "_");
+    vars[`PRICE_${k}`] = price;
+    if (d.paymentProvider === "stripe") vars[`STRIPE_PRICE_${k}`] = price; // compatibilidad con SaaS antiguos
+  }
   return Object.entries(vars)
     .filter(([, v]) => v)
     .map(([key, value]) => ({ key, value, type: "encrypted", target: ["production", "preview", "development"] }));
@@ -387,23 +393,32 @@ export async function deployAll(s: ProjectState, root: string, log: (m: string) 
   ]);
   await github(s, root, log);
   await supabase(s, root, log);
-  // En la incubadora no se cobra (Vercel gratis no admite uso comercial): los cobros llegan al graduarse.
-  const payments = !!config.stripe.key && !s.deploy.schema;
-  if (!payments) {
-    log(s.deploy.schema ? "Stripe: en la incubadora no se cobra; los planes de pago dirán «Próximamente» hasta graduarlo."
-      : "Stripe: sin configurar → se publica sin cobros (los planes de pago dirán «Próximamente»).");
+  // Pasarela: Paddle (funciona desde República Dominicana) o Stripe. En la incubadora no se cobra
+  // (Vercel gratis no admite uso comercial): los cobros llegan al graduarse.
+  const provider = s.deploy.schema ? null : config.paddle.key ? "paddle" : config.stripe.key ? "stripe" : null;
+  if (!provider) {
+    log(s.deploy.schema ? "Cobros: en la incubadora no se cobra; los planes de pago dirán «Próximamente» hasta graduarlo."
+      : "Cobros: sin PADDLE_API_KEY ni STRIPE_SECRET_KEY → se publica sin cobros (los planes de pago dirán «Próximamente»).");
     s.deploy.prices = undefined;
+    s.deploy.paymentProvider = undefined;
+  } else if (s.deploy.paymentProvider !== provider) {
+    s.deploy.prices = undefined;
+    s.deploy.paymentProvider = provider;
   }
+  const webhook = (provider === "paddle" ? paddleWebhook : stripeWebhook) as (s: ProjectState, log: Log) => Promise<string>;
+  const hookUrl = () => `${s.deploy.url}/api/${provider}/webhook`;
   let hook: string | undefined;
-  if (payments) {
-    await stripePrices(s, log);
-    if (s.deploy.url) hook = await stripeWebhook(s, log); // URL conocida de un intento anterior
-  }
+  if (provider === "paddle") {
+    s.deploy.prices ??= await paddlePrices(s, log);
+    s.deploy.paddleClientToken = await paddleClientToken(s, log);
+    await saveState(s);
+  } else if (provider === "stripe") await stripePrices(s, log);
+  if (provider && s.deploy.url) hook = await webhook(s, log); // URL conocida de un intento anterior
   await vercelDeploy(s, log);
   await supabaseAuthUrls(s);
-  if (payments && hook !== `${s.deploy.url}/api/stripe/webhook`) {
-    await stripeWebhook(s, log);       // el webhook necesita la URL final
-    await vercelDeploy(s, log);        // redeploy con STRIPE_WEBHOOK_SECRET
+  if (provider && hook !== hookUrl()) {
+    await webhook(s, log);             // el webhook necesita la URL final
+    await vercelDeploy(s, log);        // redeploy con el secreto del webhook
   }
   if (opts.seed) await seedDemo(s, root, log);
 }

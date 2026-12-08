@@ -10,7 +10,7 @@
   "scripts": {
     "factory": "tsx src/cli.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test --test-concurrency=1 test/unit.test.ts test/incubator.test.ts test/pipeline.test.ts test/packs.test.ts",
+    "test": "node --import tsx --test --test-concurrency=1 test/unit.test.ts test/incubator.test.ts test/paddle.test.ts test/pipeline.test.ts test/packs.test.ts",
     "test:unit": "node --import tsx --test test/unit.test.ts"
   },
   "dependencies": {

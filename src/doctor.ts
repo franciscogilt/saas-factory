@@ -1,4 +1,5 @@
 import { config } from "./config.js";
+import { paddleCheck } from "./paddle.js";
 import { ccPing } from "./claude-code.js";
 import { Budget } from "./llm.js";
 
@@ -67,9 +68,12 @@ export async function doctor(aiOnly = false, ai = true): Promise<boolean> {
     return `organización "${org.name}" · ${n} proyecto(s) existentes${n >= 2 ? " · ⚠️ el plan gratis solo permite 2 activos" : ""}`;
   });
 
+  if (config.paddle.key)
+    await run("Paddle (PADDLE_API_KEY)", config.paddle.key, "Créala en Paddle → Developer tools → Authentication (sandbox-vendors.paddle.com para pruebas), con permisos de escritura", paddleCheck);
   if (!config.stripe.key)
-    checks.push({ name: "Stripe (STRIPE_SECRET_KEY)", ok: true, detail: "⚪ Sin configurar (opcional): se publica sin cobros y los planes de pago dicen «Próximamente»." });
-  else await run("Stripe (STRIPE_SECRET_KEY)", config.stripe.key, "Cópiala en dashboard.stripe.com/test/apikeys", async () => {
+    checks.push({ name: "Cobros", ok: true, detail: config.paddle.key ? "Paddle configurado (se usa en lugar de Stripe). En la incubadora no se cobra hasta graduar el SaaS."
+      : "⚪ Sin PADDLE_API_KEY (opcional): se publica sin cobros y los planes de pago dicen «Próximamente»." });
+  else if (!config.paddle.key) await run("Stripe (STRIPE_SECRET_KEY)", config.stripe.key, "Cópiala en dashboard.stripe.com/test/apikeys", async () => {
     const r = await get("https://api.stripe.com/v1/balance", { Authorization: `Bearer ${config.stripe.key}` });
     if (!r.ok) throw new Error(`Clave rechazada (${r.status})`);
     return config.stripe.key!.startsWith("sk_live") ? "⚠️ MODO LIVE: cobrará dinero real" : "modo test";

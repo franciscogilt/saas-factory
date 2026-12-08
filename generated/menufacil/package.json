@@ -10,6 +10,7 @@
     "test:sql": "node tests/sql.test.mjs",
     "mock:supabase": "node ../../tools/supabase-mock.mjs supabase/migrations 54321",
     "test:e2e": "node tests/e2e.test.mjs",
+    "test:paddle": "node tests/paddle.e2e.mjs",
     "test:order": "npx tsx tests/order.test.mts",
     "seed:demo": "node scripts/seed-demo.mjs"
   },

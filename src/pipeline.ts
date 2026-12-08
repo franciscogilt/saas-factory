@@ -138,6 +138,12 @@ export async function resume(slug: string, opts: BuildOptions) {
 }
 
 /** Genera archivos deterministas a partir del PRD antes de que trabajen los agentes. */
+// Precio del plan en la pasarela (Paddle o Stripe): PRICE_<PLAN>; STRIPE_PRICE_<PLAN> por compatibilidad.
+const priceEnv = (id: string) => {
+  const k = id.toUpperCase().replace(/[^A-Z0-9]/g, "_");
+  return `process.env.PRICE_${k} ?? process.env.STRIPE_PRICE_${k}`;
+};
+
 export async function personalize(root: string, prd: PRD) {
   const pkgPath = join(root, "package.json");
   const pkg = JSON.parse(await readFile(pkgPath, "utf8"));
@@ -155,7 +161,7 @@ export async function personalize(root: string, prd: PRD) {
   const plans = prd.plans
     .map((p) =>
       `  { id: ${JSON.stringify(p.id)}, name: ${JSON.stringify(p.name)}, priceUsd: ${p.priceUsd}, features: ${JSON.stringify(p.features)}, ` +
-      `priceId: ${p.priceUsd > 0 ? `process.env.STRIPE_PRICE_${p.id.toUpperCase().replace(/[^A-Z0-9]/g, "_")}` : "undefined"} },`)
+      `priceId: ${p.priceUsd > 0 ? priceEnv(p.id) : "undefined"} },`)
     .join("\n");
   await writeFile(
     join(root, "lib", "product.ts"),

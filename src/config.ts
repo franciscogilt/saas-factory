@@ -39,6 +39,8 @@ export const config = {
     region: env("SUPABASE_REGION", "us-east-1")!,
   },
   stripe: { key: env("STRIPE_SECRET_KEY") },
+  // Paddle (merchant of record, acepta vendedores de República Dominicana). Si está, se usa en lugar de Stripe.
+  paddle: { key: env("PADDLE_API_KEY") },
   // Incubadora: los SaaS nuevos comparten un proyecto gratis de Supabase (un esquema cada uno) hasta graduarse.
   incubator: {
     enabled: env("FACTORY_INCUBATOR", "true") !== "false",

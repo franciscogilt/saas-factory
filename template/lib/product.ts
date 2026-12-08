@@ -16,5 +16,5 @@ export type Plan = { id: string; name: string; priceUsd: number; features: strin
 
 export const plans: Plan[] = [
   { id: "free", name: "Gratis", priceUsd: 0, features: ["Funciones básicas"], priceId: undefined },
-  { id: "pro", name: "Pro", priceUsd: 19, features: ["Todo ilimitado", "Soporte prioritario"], priceId: process.env.STRIPE_PRICE_PRO },
+  { id: "pro", name: "Pro", priceUsd: 19, features: ["Todo ilimitado", "Soporte prioritario"], priceId: process.env.PRICE_PRO ?? process.env.STRIPE_PRICE_PRO },
 ];
