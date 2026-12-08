@@ -1,3 +1,4 @@
+import { paymentProvider } from "@/lib/billing";
 import { LegalPage, supportEmail } from "@/components/legal";
 import { product } from "@/lib/product";
 
@@ -13,7 +14,7 @@ export default function Terms() {
       <h2>2. Tu cuenta</h2>
       <p>Eres responsable de la actividad de tu cuenta y de mantener seguro el acceso a tu correo.</p>
       <h2>3. Pagos y suscripciones</h2>
-      <p>Los planes de pago se cobran por adelantado cada mes a través de Stripe y se renuevan automáticamente. Puedes cancelar en cualquier momento desde Facturación; la cancelación aplica al final del periodo pagado. No hay reembolsos por periodos parciales salvo que la ley lo exija.</p>
+      <p>Los planes de pago se cobran por adelantado cada mes a través de {paymentProvider() === "stripe" ? "Stripe" : "Paddle, que actúa como vendedor oficial (merchant of record) y emite tu recibo,"} y se renuevan automáticamente. Puedes cancelar en cualquier momento desde Facturación; la cancelación aplica al final del periodo pagado. No hay reembolsos por periodos parciales salvo que la ley lo exija.</p>
       <h2>4. Uso aceptable</h2>
       <p>No puedes usar el servicio para actividades ilegales, enviar spam, intentar acceder a datos de otros usuarios ni sobrecargar la infraestructura.</p>
       <h2>5. Tus datos</h2>

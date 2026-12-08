@@ -1,6 +1,7 @@
 // Línea de montaje para CUALQUIER stack, en tu máquina:
 //   factory new "<idea>" --stack "angular + springboot + postgresql"   → proyecto nuevo
 //   factory improve <carpeta> "<tarea>"                                → cambio en un proyecto existente, en una rama aparte
+import { playbookContext } from "./playbooks.js";
 import { cp, mkdir, readFile, writeFile, appendFile } from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
@@ -137,7 +138,7 @@ const componentSchema = {
 async function writeBrief(goal: string, budget: Budget): Promise<Brief> {
   return askJSON<Brief>({
     model: config.models.strategy, budget,
-    system: "Eres un product manager técnico. Conviertes una idea en un alcance de primera versión pequeño, concreto y verificable. Escribe en español.",
+    system: "Eres un product manager técnico. Conviertes una idea en un alcance de primera versión pequeño, concreto y verificable. Escribe en español." + playbookContext(goal),
     prompt: `Idea: ${goal}\n\nDefine la primera versión: 3-6 funcionalidades y criterios de aceptación comprobables.`,
     schema: {
       type: "object",
@@ -214,7 +215,8 @@ async function planTasks(s: GState, budget: Budget): Promise<GTask[]> {
       "Eres un arquitecto de software senior. Divides el trabajo en tareas pequeñas, secuenciales y verificables (máximo 8). " +
       (s.mode === "new"
         ? "Si algún componente no tiene plantilla, la primera tarea es crearlo según su 'scaffold' y dejar su verificación en verde. Incluye pruebas automáticas en las tareas."
-        : "Es un proyecto existente: respeta su arquitectura y estilo; incluye o actualiza pruebas para lo que cambies. No hagas cambios fuera del alcance de la tarea."),
+        : "Es un proyecto existente: respeta su arquitectura y estilo; incluye o actualiza pruebas para lo que cambies. No hagas cambios fuera del alcance de la tarea.") +
+      playbookContext(`${s.goal} ${s.brief?.summary ?? ""}`),
     prompt:
       `${s.mode === "new" ? `Proyecto nuevo: ${s.brief!.name} — ${s.brief!.summary}\nFuncionalidades:\n- ${s.brief!.features.join("\n- ")}\nCriterios de aceptación:\n- ${s.brief!.acceptance.join("\n- ")}` : `Tarea en un proyecto existente: ${s.goal}`}\n\n` +
       `STACK:\n${stackBrief(s.stack!)}\n` +

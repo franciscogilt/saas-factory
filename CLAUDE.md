@@ -17,6 +17,7 @@ El usuario escribe en español (República Dominicana). Responde en español, br
 
 Cuando el usuario pida un SaaS nuevo en el chat, sigue el mismo proceso que la fábrica:
 
+0. **Guía del nicho**: si la idea encaja con alguna de `playbooks/*.md` (p. ej. `profesionales-rd.md` para contadores, médicos, abogados), léela y síguela: los agentes de la fábrica la reciben solos (`src/playbooks.ts`).
 1. **PRD**: nombre, slug, tagline, problema, cliente, propuesta de valor, 3-5 funciones, planes (uno `free` + uno de pago mensual), modelo de datos y copy de la landing. Mercado por defecto: República Dominicana / Latinoamérica, interfaz en español.
 2. **Scaffold**: `cp -r template generated/<slug>` (sin `node_modules`/`.next`) y ejecuta `personalize(root, prd)` de `src/pipeline.ts` con `npx tsx`.
 3. **Migración** `supabase/migrations/0002_<nombre>.sql`: RLS en todas las tablas; los límites del plan gratis y cualquier escritura pública se validan en Postgres (funciones `security definer` con `search_path` fijo, y `grant execute` solo a lo necesario). No dejes políticas de INSERT públicas.

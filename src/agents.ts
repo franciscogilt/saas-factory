@@ -4,6 +4,10 @@ import { config } from "./config.js";
 import { askJSON, Budget, runAgent } from "./llm.js";
 import { listTree, projectTools, sh } from "./tools.js";
 import type { PRD, Task } from "./state.js";
+import { playbookContext } from "./playbooks.js";
+
+/** Guías de nicho (playbooks/) que aplican a este PRD. */
+const prdContext = (prd: PRD) => playbookContext(`${prd.name} ${prd.tagline} ${prd.problem} ${prd.targetCustomer} ${prd.valueProposition}`);
 
 // ─────────────────────────── 1. IDEADOR ───────────────────────────
 export interface Idea { name: string; idea: string; targetCustomer: string; whyNow: string; score: number }
@@ -15,7 +19,7 @@ export async function ideate(niche: string, n: number, budget: Budget): Promise<
     system:
       "Eres un fundador serial de micro-SaaS rentables. Propones productos pequeños, específicos, " +
       "que una sola persona puede construir con Next.js + Supabase + Stripe y cobrar por suscripción desde el día 1. " +
-      "Evita ideas genéricas (otro CRM, otro gestor de tareas). Prioriza nichos con dolor claro y disposición a pagar.",
+      "Evita ideas genéricas (otro CRM, otro gestor de tareas). Prioriza nichos con dolor claro y disposición a pagar." + playbookContext(niche),
     prompt: `Genera ${n} ideas de SaaS para este nicho/mercado: "${niche}". Puntúa cada una de 1 a 10 (dolor × facilidad × monetización). Ordénalas de mejor a peor.`,
     schema: {
       type: "object",
@@ -49,7 +53,7 @@ export async function writePRD(idea: string, budget: Budget): Promise<PRD> {
     system:
       "Eres un product manager experto en micro-SaaS. Conviertes una idea en un MVP enfocado que se pueda " +
       "construir en un día: 3-5 funcionalidades núcleo, nada más. Siempre incluyes un plan gratuito y 1-2 planes de pago mensuales. " +
-      "Escribe el copy de la landing en el idioma del cliente objetivo.",
+      "Escribe el copy de la landing en el idioma del cliente objetivo." + playbookContext(idea),
     prompt: `Idea: ${idea}\n\nDefine el PRD del MVP.`,
     schema: {
       type: "object",
@@ -99,7 +103,7 @@ export async function planTasks(prd: PRD, root: string, budget: Budget): Promise
     system:
       "Eres un arquitecto de software senior. Divides un MVP en tareas de implementación pequeñas, secuenciales " +
       "y verificables, sobre una plantilla existente. La primera tarea siempre es la migración SQL del modelo de datos. " +
-      "La última es pulir la landing y el dashboard. Máximo 10 tareas.",
+      "La última es pulir la landing y el dashboard. Máximo 10 tareas." + prdContext(prd),
     prompt: `PRD:\n${JSON.stringify(prd, null, 2)}\n\nConvenciones de la plantilla:\n${conventions}\n\nArchivos existentes:\n${tree}`,
     schema: {
       type: "object",
@@ -142,7 +146,7 @@ export async function implementTask(prd: PRD, task: Task, root: string, budget: 
   const conventions = await readFile(join(root, "CONVENTIONS.md"), "utf8");
   return runAgent({
     model: config.models.engineer,
-    system: ENGINEER_SYSTEM(conventions),
+    system: ENGINEER_SYSTEM(conventions) + prdContext(prd),
     tools: projectTools(root),
     cwd: root,
     budget,
@@ -159,7 +163,7 @@ export async function reviewCode(prd: PRD, root: string, budget: Budget, log: (m
   return runAgent({
     model: config.models.strategy,
     system:
-      ENGINEER_SYSTEM(conventions) +
+      ENGINEER_SYSTEM(conventions) + prdContext(prd) +
       `\n\nAHORA ACTÚAS COMO REVISOR DE CÓDIGO SENIOR. Lee todo el código de app/, lib/, components/ y supabase/migrations/ ` +
       `y CORRIGE directamente (no solo reportes) lo que encuentres de esta lista:\n` +
       `1. Seguridad: tablas sin RLS o con políticas incompletas; consultas sin filtrar por usuario; uso del cliente admin fuera de webhooks; secretos expuestos al cliente (variables sin NEXT_PUBLIC_ usadas en "use client").\n` +
@@ -188,7 +192,7 @@ export async function writeGrowth(prd: PRD, budget: Budget): Promise<{ posts: Po
     "con tono humano y útil, sin exageraciones ni promesas falsas, sin inventar estadísticas, testimonios ni clientes. " +
     "NUNCA escribas experiencias personales del fundador en primera persona (\"hablé con 10 clientes\", \"mi familia tiene…\"): " +
     "en su lugar deja un hueco entre corchetes, p. ej. [Cuenta aquí tu experiencia real], para que el fundador lo complete. " +
-    "El contenido debe aportar valor por sí mismo y mencionar el producto solo donde encaja de forma natural.";
+    "El contenido debe aportar valor por sí mismo y mencionar el producto solo donde encaja de forma natural." + prdContext(prd);
   const ctx = `Producto: ${prd.name} — ${prd.tagline}\nCliente: ${prd.targetCustomer}\nProblema: ${prd.problem}\nPropuesta: ${prd.valueProposition}\n` +
     `Funciones: ${prd.coreFeatures.map((f) => f.title).join(", ")}\nPrecios: ${prd.plans.map((p) => `${p.name} $${p.priceUsd}`).join(", ")}`;
 
@@ -264,7 +268,7 @@ export async function qaLoop(prd: PRD, root: string, budget: Budget, log: (m: st
     log(`QA ❌ ronda ${round + 1}/${config.maxQaRounds}: el ingeniero corrige errores…`);
     await runAgent({
       model: config.models.engineer,
-      system: ENGINEER_SYSTEM(conventions),
+      system: ENGINEER_SYSTEM(conventions) + prdContext(prd),
       tools: projectTools(root),
     cwd: root,
       budget,

@@ -88,3 +88,16 @@ test("estado: las claves secretas nunca se escriben en state.json", async () => 
     await rm(projectDir(s.slug), { recursive: true, force: true });
   }
 });
+
+test("guías de nicho: se aplican solo cuando la idea encaja", async () => {
+  const { playbooksFor, playbookContext, listPlaybooks } = await import("../src/playbooks.ts");
+  assert.ok(listPlaybooks().some((p) => p.id === "profesionales-rd"));
+  assert.deepEqual(playbooksFor("Portal para contadores y sus clientes en RD").map((p) => p.id), ["profesionales-rd"]);
+  assert.deepEqual(playbooksFor("Agenda para CONSULTORIOS de psicólogos").map((p) => p.id), ["profesionales-rd"], "sin importar tildes ni mayúsculas");
+  assert.deepEqual(playbooksFor("Menú digital para restaurantes"), [], "no aplica a otros nichos");
+  assert.deepEqual(playbooksFor("Recontador de inventario"), [], "palabra completa, no trozos");
+  const ctx = playbookContext("software para médicos");
+  assert.match(ctx, /Ley 172-13/);
+  assert.match(ctx, /no emite comprobantes fiscales/);
+  assert.equal(playbookContext("tienda de ropa"), "");
+});

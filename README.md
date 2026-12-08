@@ -91,6 +91,10 @@ npm run factory -- resume <slug>     # retoma donde se quedó si algo falló
 npm run factory -- dashboard         # panel web en http://localhost:4000 con progreso y registros en vivo
 ```
 
+### Guías de nicho
+
+`playbooks/*.md` guarda lo que la fábrica sabe de un mercado (leyes, impuestos, costumbres, ideas probadas). Cuando una idea encaja con sus palabras clave, los agentes la reciben en sus instrucciones. Hoy: `profesionales-rd.md` (contadores, médicos, abogados… en República Dominicana: Ley 172-13 de datos personales, fechas de la DGII, facturación electrónica e ideas ordenadas). Para el piloto automático semanal pon `FACTORY_NICHE` a, por ejemplo, «profesionales independientes en República Dominicana».
+
 ### Demo sin cuentas (para enseñar tus SaaS a clientes)
 
 Abre **https://codespaces.new/franciscogilt/saas-factory?quickstart=1** (también desde el móvil). GitHub Codespaces —incluido en tu cuenta de GitHub, con horas gratis cada mes— compila los SaaS de `generated/`, los arranca con Supabase simulado y datos de ejemplo, y deja un enlace público para cada uno con un botón **«Entrar a la demo»** en `/login`. Los enlaces salen en la terminal y en la pestaña *Puertos*. Los datos son de mentira y se borran al apagarlo; el Codespace se apaga solo tras un rato sin uso (detenlo en github.com/codespaces para no gastar horas).
