@@ -1,6 +1,6 @@
 import { Octokit } from "@octokit/rest";
 import Stripe from "stripe";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
@@ -314,6 +314,9 @@ const team = () => (config.vercel.teamId ? `?teamId=${config.vercel.teamId}` : "
 const vercel = (method: string, path: string, body?: unknown) =>
   http(VC, config.vercel.token!, method, path + (path.includes("?") ? team().replace("?", "&") : team()), body);
 
+/** Secreto de la tarea diaria (Vercel Cron), derivado del slug y del token de Vercel: estable sin guardarlo. */
+const cronSecret = (s: ProjectState) => createHash("sha256").update(`cron:${s.slug}:${config.vercel.token ?? ""}`).digest("hex").slice(0, 40);
+
 function envVars(s: ProjectState) {
   const d = s.deploy;
   const vars: Record<string, string | undefined> = {
@@ -325,6 +328,10 @@ function envVars(s: ProjectState) {
       : d.paymentProvider === "stripe" ? { STRIPE_SECRET_KEY: config.stripe.key, STRIPE_WEBHOOK_SECRET: d.webhookSecret } : {}),
     NEXT_PUBLIC_APP_URL: d.url,
     NEXT_PUBLIC_SUPABASE_SCHEMA: d.schema ?? "public",
+    BREVO_API_KEY: config.email.brevo,
+    RESEND_API_KEY: config.email.resend,
+    EMAIL_FROM: config.email.from,
+    CRON_SECRET: cronSecret(s),
   };
   for (const [plan, price] of Object.entries(d.prices ?? {})) {
     const k = plan.toUpperCase().replace(/[^A-Z0-9]/g, "_");

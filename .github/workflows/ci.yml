@@ -149,15 +149,17 @@ jobs:
         env: { SHOTS_DIR: screenshots, CHROME_PATH: /usr/bin/google-chrome }
         run: npm run test:e2e
       # Cobro con Paddle de punta a punta: Paddle simulado + webhook firmado (usa el estado que deja el paso anterior).
-      - name: Cobro con Paddle (pago, webhook, portal y cancelación)
+      - name: Cobro con Paddle y correos (pago, webhook, avisos, portal, tarea diaria y cancelación)
         if: matrix.saas == 'menufacil'
         env: { SHOTS_DIR: screenshots, CHROME_PATH: /usr/bin/google-chrome }
         run: |
           pkill -f next-server || true
           SR=$(node -e 'const b=o=>Buffer.from(JSON.stringify(o)).toString("base64url");console.log(b({alg:"HS256"})+"."+b({role:"service_role"})+".sig")')
           nohup node ../../tools/paddle-mock.mjs 54400 > paddle-mock.log 2>&1 &
+          nohup node ../../tools/email-mock.mjs 54500 > email-mock.log 2>&1 &
           PADDLE_API_KEY=pdl_sdbx_apikey_test PADDLE_API_URL=http://localhost:54400 PADDLE_WEBHOOK_SECRET=whsec_test \
             NEXT_PUBLIC_PADDLE_CLIENT_TOKEN=test_token PRICE_PRO=pri_pro_test SUPABASE_SERVICE_ROLE_KEY="$SR" \
+            BREVO_API_KEY=test EMAIL_FROM=hola@menufacil.test EMAIL_API_URL=http://localhost:54500/send CRON_SECRET=cron_test \
             nohup npx next start -p 3200 > next-paddle.log 2>&1 &
           for i in $(seq 1 60); do curl -sf http://localhost:3200/ > /dev/null && break; sleep 1; done
           npm run test:paddle

@@ -2,6 +2,8 @@
 // Se ejecuta DESPUÉS de tests/e2e.test.mjs (usa el restaurante con 25 productos que deja creado), con la app arrancada con:
 //   PADDLE_API_KEY=pdl_sdbx_apikey_test PADDLE_API_URL=http://localhost:54400 PADDLE_WEBHOOK_SECRET=whsec_test
 //   NEXT_PUBLIC_PADDLE_CLIENT_TOKEN=test_token PRICE_PRO=pri_pro_test SUPABASE_SERVICE_ROLE_KEY=<jwt con role service_role>
+//   BREVO_API_KEY=test EMAIL_FROM=hola@menufacil.test EMAIL_API_URL=http://localhost:54500/send CRON_SECRET=cron_test
+// y el correo simulado (tools/email-mock.mjs 54500) para comprobar los avisos.
 import { chromium } from "playwright-core";
 import { createHmac } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -11,6 +13,8 @@ const OUT = process.env.SHOTS_DIR ?? "./screenshots";
 const SECRET = process.env.PADDLE_WEBHOOK_SECRET ?? "whsec_test";
 mkdirSync(OUT, { recursive: true });
 let pass = 0, fail = 0;
+const MAIL = process.env.EMAIL_MOCK_URL ?? "http://localhost:54500";
+const mails = async () => (await fetch(MAIL + "/sent")).json();
 const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? "✓" : "✗"} ${m}`); };
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -46,6 +50,9 @@ ok((await hook(raw, sign(raw, SECRET, Math.floor(Date.now() / 1000) - 600))).sta
 const r1 = await hook(raw, sign(raw));
 ok(r1.status === 200, `webhook firmado → aceptado (${r1.status})`);
 ok((await hook(raw, sign(raw))).status === 200, "el mismo evento dos veces no falla (upsert)");
+let m = await mails();
+ok(m.filter((x) => x.subject === "Tu plan Pro está activo").length === 1, `un solo correo «Tu plan Pro está activo» aunque el webhook llegue dos veces (${m.length} enviados)`);
+ok(m[0]?.to === "dueno@barberia.com" && m[0]?.from === "hola@menufacil.test", "el correo va al dueño, desde el remitente configurado");
 
 // 3. El plan Pro se nota: facturación y límite de productos.
 await p.goto(BASE + "/dashboard/billing");
@@ -66,11 +73,21 @@ await p.getByRole("button", { name: "Gestionar suscripción" }).click();
 await p.waitForURL(/portal=1/);
 ok(true, "«Gestionar suscripción» abre el portal del cliente de Paddle");
 
-// 5. Cancelada → vuelve al plan gratis.
+// 5. Pago fallido → aviso; la tarea diaria lo recuerda (una vez por semana) y solo con su secreto.
+const due = event("past_due").replace("subscription.created", "subscription.updated");
+ok((await hook(due, sign(due))).status === 200, "webhook de pago fallido aceptado");
+ok((await mails()).some((x) => x.subject === "No pudimos cobrar tu suscripción"), "correo «No pudimos cobrar tu suscripción»");
+ok((await fetch(BASE + "/api/cron/daily")).status === 401, "la tarea diaria sin secreto → rechazada");
+const cron = await (await fetch(BASE + "/api/cron/daily", { headers: { Authorization: `Bearer ${process.env.CRON_SECRET ?? "cron_test"}` } })).json();
+const cron2 = await (await fetch(BASE + "/api/cron/daily", { headers: { Authorization: `Bearer ${process.env.CRON_SECRET ?? "cron_test"}` } })).json();
+ok(cron.sent === 1 && cron2.sent === 0, `la tarea diaria recuerda el pago pendiente una vez (${cron.sent}, luego ${cron2.sent})`);
+
+// 6. Cancelada → vuelve al plan gratis.
 const cancel = event("canceled").replace("subscription.created", "subscription.canceled");
 ok((await hook(cancel, sign(cancel))).status === 200, "webhook de cancelación aceptado");
 await p.goto(BASE + "/dashboard/billing");
 ok(await p.getByText("Gratis").first().isVisible(), "al cancelar vuelve al plan Gratis");
+ok((await mails()).some((x) => x.subject === "Tu suscripción se canceló" && /plan gratis/.test(x.text)), "correo «Tu suscripción se canceló»");
 
 console.log(`\n${pass} correctas, ${fail} fallidas`);
 await browser.close();

@@ -67,3 +67,19 @@ test("paddle: firma del webhook y fila de la suscripción", async () => {
   assert.equal(subscriptionRow({ id: "sub_2", status: "active", customer_id: "c", custom_data: { user_id: "no-es-uuid" } }, plans), null);
   assert.equal(subscriptionRow({ id: "sub_3", status: "active", customer_id: "c" }, plans), null, "sin usuario no se guarda nada");
 });
+
+test("correos: plantillas, escape y proveedor", async () => {
+  const { buildEmail, providerRequest, renderEmail } = await import("../template/lib/email-core.ts");
+  const e = buildEmail("plan_active", { to: "a@b.do", product: "MenúFácil", appUrl: "https://x.app", plan: "Pro" });
+  assert.equal(e.subject, "Tu plan Pro está activo");
+  assert.match(e.html, /https:\/\/x\.app\/dashboard\/billing/);
+  assert.match(e.text, /Ver facturación: https:\/\/x\.app\/dashboard\/billing/);
+  assert.doesNotMatch(renderEmail({ product: "<b>X</b>", title: "t", paragraphs: ["<script>alert(1)</script>"] }).html, /<script>|<b>X/, "todo el texto va escapado");
+  assert.equal(providerRequest(e, {}), null, "sin proveedor no se envía");
+  assert.equal(providerRequest(e, { BREVO_API_KEY: "k" }), null, "sin remitente no se envía");
+  const b = providerRequest(e, { BREVO_API_KEY: "k", EMAIL_FROM: "hola@x.do" }, "MenúFácil")!;
+  assert.equal(b.url, "https://api.brevo.com/v3/smtp/email");
+  assert.deepEqual((b.body as any).sender, { name: "MenúFácil", email: "hola@x.do" });
+  const r = providerRequest(e, { RESEND_API_KEY: "re_x", EMAIL_FROM: "hola@x.do" }, "MenúFácil")!;
+  assert.equal((r.body as any).from, "MenúFácil <hola@x.do>");
+});

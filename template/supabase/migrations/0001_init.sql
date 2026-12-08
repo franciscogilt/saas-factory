@@ -36,3 +36,13 @@ create policy "subscriptions: ver la propia" on public.subscriptions for select 
 alter table public.subscriptions add column if not exists provider text not null default 'stripe';
 alter table public.subscriptions add column if not exists customer_id text unique;
 alter table public.subscriptions add column if not exists subscription_id text unique;
+
+-- Correos automáticos ya enviados (evita repetidos). Solo la escribe el servidor (service role).
+create table if not exists public.email_log (
+  user_id uuid not null references auth.users on delete cascade,
+  kind text not null,
+  key text not null default '',
+  sent_at timestamptz not null default now(),
+  primary key (user_id, kind, key)
+);
+alter table public.email_log enable row level security;

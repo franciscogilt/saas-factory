@@ -53,6 +53,9 @@ jobs:
       INCUBATOR_NAME: ${{ vars.INCUBATOR_NAME || 'saas-incubadora' }}
       STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
       PADDLE_API_KEY: ${{ secrets.PADDLE_API_KEY }}
+      BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      EMAIL_FROM: ${{ vars.EMAIL_FROM }}
       MAX_TOKENS_PER_PROJECT: ${{ vars.MAX_TOKENS_PER_PROJECT || '8000000' }}
       DEMO_WHATSAPP: ${{ vars.DEMO_WHATSAPP }}
       MODE: ${{ inputs.mode || 'lanzar' }}

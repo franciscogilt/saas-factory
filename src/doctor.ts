@@ -68,6 +68,15 @@ export async function doctor(aiOnly = false, ai = true): Promise<boolean> {
     return `organización "${org.name}" · ${n} proyecto(s) existentes${n >= 2 ? " · ⚠️ el plan gratis solo permite 2 activos" : ""}`;
   });
 
+  if (config.email.brevo || config.email.resend)
+    await run("Correos (BREVO_API_KEY / RESEND_API_KEY + EMAIL_FROM)", config.email.from, "Pon EMAIL_FROM con el remitente verificado en tu proveedor de correo", async () => {
+      const r = config.email.brevo
+        ? await get("https://api.brevo.com/v3/account", { "api-key": config.email.brevo, accept: "application/json" })
+        : await get("https://api.resend.com/domains", { Authorization: `Bearer ${config.email.resend}` });
+      if (!r.ok) throw new Error(`Clave rechazada (${r.status})`);
+      return `${config.email.brevo ? "Brevo" : "Resend"} · remitente ${config.email.from}`;
+    });
+  else checks.push({ name: "Correos", ok: true, detail: "⚪ Sin configurar (opcional): los SaaS funcionan, pero no envían bienvenida ni avisos de pago." });
   if (config.paddle.key)
     await run("Paddle (PADDLE_API_KEY)", config.paddle.key, "Créala en Paddle → Developer tools → Authentication (sandbox-vendors.paddle.com para pruebas), con permisos de escritura", paddleCheck);
   if (!config.stripe.key)

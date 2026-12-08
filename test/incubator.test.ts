@@ -67,7 +67,7 @@ test("incubadora: dos SaaS en un proyecto, aislados, y migraciones repetibles", 
   await applyMigrations(q, CITA, "citafacil", silent);
   await applyMigrations(q, MENU, "menufacil", silent); // repetir no falla ni duplica
   const ledger = await q(`select schema_name, count(*)::int n from factory.migrations group by 1 order by 1`);
-  assert.deepEqual(ledger.map((r) => [r.schema_name, r.n]), [["citafacil", 3], ["menufacil", 3]]);
+  assert.deepEqual(ledger.map((r) => [r.schema_name, r.n]), [["citafacil", 4], ["menufacil", 4]]);
 
   // La cuenta es compartida: cada alta crea perfil en los dos SaaS…
   await db.exec(`insert into auth.users values ('${A}', 'ana@pica.do'), ('${B}', 'beto@barber.do')`);

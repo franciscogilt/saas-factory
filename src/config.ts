@@ -41,6 +41,8 @@ export const config = {
   stripe: { key: env("STRIPE_SECRET_KEY") },
   // Paddle (merchant of record, acepta vendedores de República Dominicana). Si está, se usa en lugar de Stripe.
   paddle: { key: env("PADDLE_API_KEY") },
+  // Correos automáticos (opcional): Brevo (300 gratis al día, sin dominio propio) o Resend (requiere dominio).
+  email: { brevo: env("BREVO_API_KEY"), resend: env("RESEND_API_KEY"), from: env("EMAIL_FROM") },
   // Incubadora: los SaaS nuevos comparten un proyecto gratis de Supabase (un esquema cada uno) hasta graduarse.
   incubator: {
     enabled: env("FACTORY_INCUBATOR", "true") !== "false",
