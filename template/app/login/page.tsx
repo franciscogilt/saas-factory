@@ -25,6 +25,12 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center bg-zinc-50 px-6">
       <Card className="w-full max-w-sm">
         <Link href="/" className="text-lg font-bold">{product.name}</Link>
+        {process.env.NEXT_PUBLIC_DEMO_MODE === "1" && (
+          <div className="mt-6 rounded-lg bg-indigo-50 p-4 text-sm text-indigo-900">
+            <p>Esto es una <b>demostración</b>: los datos son de ejemplo.</p>
+            <a href="/demo" className="mt-3 block rounded-lg bg-indigo-600 px-4 py-2 text-center font-semibold text-white">Entrar a la demo</a>
+          </div>
+        )}
         {state === "sent" ? (
           <p className="mt-6 text-sm text-zinc-600">Revisa tu correo: te enviamos un enlace para entrar a <b>{email}</b>.</p>
         ) : (

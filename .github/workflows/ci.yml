@@ -98,6 +98,17 @@ jobs:
         env: { PACKS: "${{ matrix.pack }}" }
         run: node --import tsx --test test/packs.test.ts
 
+  demo:
+    name: Modo demo sin cuentas (todos los SaaS a la vez)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: "**/package-lock.json" }
+      - run: npm ci
+      - run: npm run demo -- --check
+
   saas:
     name: SaaS ${{ matrix.saas }} (SQL + uso completo en Chrome)
     runs-on: ubuntu-latest

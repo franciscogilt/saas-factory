@@ -184,6 +184,7 @@ const hack = await api(`/rest/v1/products?id=eq.${cat.id}`, { method: "DELETE" }
 const still = await (await api(`/rest/v1/products?select=id&restaurant_id=eq.${restaurant.id}`)).json();
 ok(still.length === 25, "un visitante no puede borrar productos por la API");
 
+ok((await fetch(BASE + "/demo", { redirect: "manual" })).status === (process.env.NEXT_PUBLIC_DEMO_MODE === "1" ? 303 : 404), "/demo solo existe en el modo demo");
 ok(errors.length === 0, `sin errores de JavaScript ${errors.join("; ")}`);
 console.log(`\n${pass} correctas, ${fail} fallidas`);
 await browser.close();

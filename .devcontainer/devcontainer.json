@@ -1,0 +1,20 @@
+// Demo de tus SaaS sin crear cuentas: GitHub Codespaces (incluido en tu cuenta de GitHub, con horas gratis al mes).
+// Ábrelo desde el móvil con https://codespaces.new/franciscogilt/saas-factory?quickstart=1
+// Al abrirse compila los SaaS de generated/, los arranca con Supabase simulado y datos de ejemplo,
+// y deja sus enlaces públicos para enseñárselos a clientes. Se apaga solo si no lo usas.
+{
+  "name": "SaaS Factory — demo",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "features": { "ghcr.io/devcontainers/features/github-cli:1": {} },
+  "hostRequirements": { "cpus": 2, "memory": "8gb" },
+  "postCreateCommand": "npm ci --no-audit --no-fund && npm run demo -- --build-only",
+  "postAttachCommand": "npm run demo",
+  "forwardPorts": [3200, 3201, 3202, 3203],
+  "portsAttributes": {
+    "3200": { "label": "SaaS 1", "onAutoForward": "openBrowser" },
+    "3201": { "label": "SaaS 2", "onAutoForward": "silent" },
+    "3202": { "label": "SaaS 3", "onAutoForward": "silent" },
+    "3203": { "label": "SaaS 4", "onAutoForward": "silent" },
+    "54321": { "label": "Supabase simulado (interno)", "onAutoForward": "ignore" }
+  }
+}

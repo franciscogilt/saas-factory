@@ -43,6 +43,8 @@ let userId;
 const { data: existing } = await db.from("restaurants").select("id, user_id").eq("slug", SLUG).maybeSingle();
 if (existing) {
   userId = existing.user_id;
+} else if (process.env.DEMO_USER_ID) {
+  userId = process.env.DEMO_USER_ID; // modo demo: el usuario con el que se entra en /demo
 } else {
   const { data, error } = await db.auth.admin.createUser({ email: EMAIL, email_confirm: true });
   if (error) { console.error("No se pudo crear el usuario de la demo:", error.message); process.exit(1); }

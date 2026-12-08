@@ -8,6 +8,7 @@ Este repositorio es la fábrica de SaaS de Francisco. Contiene:
 - `generated/<slug>/` — SaaS ya construidos y probados, listos para `factory deploy`. Ver `generated/README.md`.
 - `tools/supabase-mock.mjs` — Supabase simulado (Auth + PostgREST) sobre Postgres embebido con RLS real, para probar sin cuenta. Acepta `carpeta=esquema` para simular la incubadora.
 - **Incubadora** (`src/incubator.ts`, `tools/schema-sql.mjs`): por defecto cada SaaS publicado vive gratis en un esquema propio de un proyecto Supabase compartido, sin cobros, hasta `factory graduar <slug>`. El usuario quiere que cada SaaS le cueste 0 US$ hasta que decida escalarlo.
+- **Demo sin cuentas** (`tools/demo.mjs`, `npm run demo`, `.devcontainer/`): todos los SaaS de `generated/` en línea en un Codespace con Supabase simulado y «Entrar a la demo».
 - **Cobros con Paddle** (`src/paddle.ts`, `template/lib/paddle*.ts`, `tools/paddle-mock.mjs`): Stripe no acepta negocios de República Dominicana; con `PADDLE_API_KEY` la fábrica usa Paddle. Stripe sigue soportado.
 
 El usuario escribe en español (República Dominicana). Responde en español, breve: suele leer desde el móvil.

@@ -91,6 +91,12 @@ npm run factory -- resume <slug>     # retoma donde se quedó si algo falló
 npm run factory -- dashboard         # panel web en http://localhost:4000 con progreso y registros en vivo
 ```
 
+### Demo sin cuentas (para enseñar tus SaaS a clientes)
+
+Abre **https://codespaces.new/franciscogilt/saas-factory?quickstart=1** (también desde el móvil). GitHub Codespaces —incluido en tu cuenta de GitHub, con horas gratis cada mes— compila los SaaS de `generated/`, los arranca con Supabase simulado y datos de ejemplo, y deja un enlace público para cada uno con un botón **«Entrar a la demo»** en `/login`. Los enlaces salen en la terminal y en la pestaña *Puertos*. Los datos son de mentira y se borran al apagarlo; el Codespace se apaga solo tras un rato sin uso (detenlo en github.com/codespaces para no gastar horas).
+
+En tu computadora: `npm run demo` (o `npm run demo -- menufacil`).
+
 ### Incubadora: cada SaaS cuesta 0 US$ hasta que decidas escalarlo
 
 Al publicar, cada SaaS nuevo entra en la **incubadora**: un solo proyecto gratis de Supabase (`saas-incubadora`) compartido por todos, con un esquema de Postgres por SaaS, y su web en Vercel gratis. En la incubadora no se cobra (los planes de pago dicen «Próximamente»), porque el plan gratis de Vercel no admite uso comercial.
